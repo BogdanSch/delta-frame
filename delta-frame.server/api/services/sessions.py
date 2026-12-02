@@ -6,6 +6,7 @@ from django.db import transaction
 from django.db.models import QuerySet
 from django.utils import timezone
 
+from api.exceptions import NotImplementedAPIError
 from api.models import InspectionSession, Tool, User
 
 ALLOWED_UPDATE_FIELDS: set[str] = {"worker", "conclusion"}
@@ -47,6 +48,12 @@ def get_session_by_id(session_id: UUID) -> InspectionSession:
         )
         .get(pk=session_id)
     )
+
+
+def batch_sync_session(payload: dict) -> None:
+    """Placeholder for the future atomic batch session and photo ingestion."""
+    raise NotImplementedAPIError(code="batch_sync_not_implemented")
+
 
 @transaction.atomic
 def create_or_sync_session(

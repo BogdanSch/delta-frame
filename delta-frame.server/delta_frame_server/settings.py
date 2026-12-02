@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
+from datetime import timedelta
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -40,6 +41,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'rest_framework',
     'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',
     'drf_spectacular',
     'api'
 ]
@@ -88,6 +90,13 @@ REST_FRAMEWORK = {
     ],
 }
 
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=30),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
+}
+
 SPECTACULAR_SETTINGS = {
     'TITLE': 'DeltaFrame API',
     'DESCRIPTION': 'REST API for DeltaFrame tool issuance, return inspection, photo ingestion, and defect analysis.',
@@ -102,6 +111,8 @@ SPECTACULAR_SETTINGS = {
         {'name': 'Sessions', 'description': 'Issuance and return inspection sessions'},
         {'name': 'Photos', 'description': 'Multipart photo ingestion'},
         {'name': 'Defects', 'description': 'Before/after defect analysis and approval'},
+        {'name': 'Sync', 'description': 'Server and client synchronization health'},
+        {'name': 'Analytics', 'description': 'Dashboard summary metrics'},
     ],
 }
 # Database

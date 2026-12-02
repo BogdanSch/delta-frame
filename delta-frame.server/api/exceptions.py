@@ -14,6 +14,25 @@ def get_status_title(status_code: int) -> str:
     except ValueError:
         return "Error"
 
+
+def problem_detail_response(status_code: int, detail: str, code: str) -> Response:
+    return Response(
+        {
+            "title": get_status_title(status_code),
+            "status": status_code,
+            "detail": detail,
+            "code": code,
+        },
+        status=status_code,
+    )
+
+class NotImplementedAPIError(APIException):
+    status_code = status.HTTP_501_NOT_IMPLEMENTED
+    default_detail = (
+        "This endpoint is a placeholder and will be implemented in a subsequent milestone."
+    )
+    default_code = "not_implemented"
+
 def problem_detail_exception_handler(exc, context):
     """Normalize DRF and Django ValidationError exceptions into Problem Detail payloads."""
     if isinstance(exc, DjangoValidationError):

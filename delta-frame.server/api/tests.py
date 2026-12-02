@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.utils import timezone
+from rest_framework.test import APIClient
 from api.models import CameraAngle, DefectAnalysis, InspectionSession, PhotoRecord, Tool, User
 from api.services import camera_angles, defects, photos, sessions, tools, users
 
@@ -341,3 +342,228 @@ class SessionPhotoAndDefectServiceTests(TestCase):
         with self.assertRaises(ValidationError) as ctx:
             defects.delete_defect_analysis(approved)
         self.assertEqual(ctx.exception.code, "analysis_approved")
+
+
+class AuthEndpointTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+
+    def _registration_payload(self, **overrides):
+        payload = {
+            "username": "NewWorker",
+            "password": "StrongPass123!",
+            "email": "worker@example.com",
+            "first_name": "New",
+            "last_name": "Worker",
+        }
+        payload.update(overrides)
+        return payload
+
+    def test_register_creates_worker_and_rejects_taken_or_weak_credentials(self):
+        response = self.client.post(
+            "/api/v1/auth/register/",
+            {**self._registration_payload(), "role": "ADMIN"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["role"], "WORKER")
+
+        duplicate = self.client.post(
+            "/api/v1/auth/register/",
+            self._registration_payload(username="newworker"),
+            format="json",
+        )
+        self.assertEqual(duplicate.status_code, 400)
+        self.assertEqual(duplicate.data["code"], "username_taken")
+
+        weak_password = self.client.post(
+            "/api/v1/auth/register/",
+            self._registration_payload(username="another", password="123"),
+            format="json",
+        )
+        self.assertEqual(weak_password.status_code, 400)
+        self.assertEqual(weak_password.data["code"], "weak_password")
+
+    def test_login_rotates_refresh_token_and_logout_blacklists_it(self):
+        user = users.create_user(
+            username="authuser", password="StrongPass123!", role="WORKER"
+        )
+        login = self.client.post(
+            "/api/v1/auth/login/",
+            {"username": "authuser", "password": "StrongPass123!"},
+            format="json",
+        )
+        self.assertEqual(login.status_code, 200)
+        self.assertEqual(login.data["user"]["id"], user.id)
+
+        original_refresh = login.data["refresh"]
+        refresh = self.client.post(
+            "/api/v1/auth/token/refresh/",
+            {"refresh": original_refresh},
+            format="json",
+        )
+        self.assertEqual(refresh.status_code, 200)
+        self.assertIn("refresh", refresh.data)
+
+        replay = self.client.post(
+            "/api/v1/auth/token/refresh/",
+            {"refresh": original_refresh},
+            format="json",
+        )
+        self.assertEqual(replay.status_code, 401)
+        self.assertEqual(replay.data["code"], "invalid_refresh_token")
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {refresh.data['access']}"
+        )
+        logout = self.client.post(
+            "/api/v1/auth/logout/",
+            {"refresh": refresh.data["refresh"]},
+            format="json",
+        )
+        self.assertEqual(logout.status_code, 204)
+
+        after_logout = self.client.post(
+            "/api/v1/auth/token/refresh/",
+            {"refresh": refresh.data["refresh"]},
+            format="json",
+        )
+        self.assertEqual(after_logout.status_code, 401)
+
+    def test_login_rejects_inactive_accounts(self):
+        user = users.create_user(
+            username="inactive", password="StrongPass123!", role="WORKER"
+        )
+        users.deactivate_user(user)
+
+        response = self.client.post(
+            "/api/v1/auth/login/",
+            {"username": "inactive", "password": "StrongPass123!"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.data["code"], "invalid_credentials")
+
+
+class PlaceholderEndpointTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.inspector = users.create_user(
+            username="placeholder-inspector",
+            password="secret",
+            role="INSPECTOR",
+        )
+        self.client.force_authenticate(self.inspector)
+
+    def test_batch_sync_validates_outer_request_before_returning_not_implemented(self):
+        invalid = self.client.post(
+            "/api/v1/sessions/batch-sync/", {}, format="json"
+        )
+        self.assertEqual(invalid.status_code, 400)
+
+        valid = self.client.post(
+            "/api/v1/sessions/batch-sync/",
+            {
+                "session": {
+                    "id": str(uuid4()),
+                    "tool_id": str(uuid4()),
+                    "worker_id": None,
+                    "session_type": "RETURN",
+                    "created_at": timezone.now().isoformat(),
+                },
+                "photos": [],
+            },
+            format="json",
+        )
+        self.assertEqual(valid.status_code, 501)
+        self.assertEqual(valid.data["code"], "batch_sync_not_implemented")
+
+    def test_compute_diff_and_generate_draft_do_not_change_analysis(self):
+        tool = tools.create_tool(name="Placeholder Tool")
+        angle = camera_angles.create_camera_angle(
+            tool=tool,
+            name="Front",
+            target_distance_cm=25.0,
+            target_lux=400,
+        )
+        issuance = InspectionSession.objects.create(
+            tool=tool,
+            inspector=self.inspector,
+            session_type="ISSUANCE",
+            created_at=timezone.now(),
+        )
+        return_session = InspectionSession.objects.create(
+            tool=tool,
+            inspector=self.inspector,
+            session_type="RETURN",
+            created_at=timezone.now(),
+        )
+        before_photo = PhotoRecord.objects.create(
+            session=issuance,
+            angle=angle,
+            image_file="before.jpg",
+            source_device="MOBILE",
+            measured_distance_cm=25.0,
+            measured_lux=400,
+            is_geometry_valid=True,
+            timestamp=timezone.now(),
+        )
+        after_photo = PhotoRecord.objects.create(
+            session=return_session,
+            angle=angle,
+            image_file="after.jpg",
+            source_device="MOBILE",
+            measured_distance_cm=25.0,
+            measured_lux=400,
+            is_geometry_valid=True,
+            timestamp=timezone.now(),
+        )
+        analysis = DefectAnalysis.objects.create(
+            session=return_session,
+            angle=angle,
+            before_photo=before_photo,
+            after_photo=after_photo,
+            difference_index=0.75,
+            description="Human-approved description",
+            bounding_boxes=[{"x": 1}],
+            is_approved_by_human=True,
+        )
+
+        compute = self.client.post(
+            f"/api/v1/defects/{analysis.id}/compute-diff/", {}, format="json"
+        )
+        self.assertEqual(compute.status_code, 200)
+        self.assertTrue(compute.data["is_placeholder"])
+        self.assertEqual(compute.data["difference_index"], 0.0)
+
+        draft = self.client.post(
+            f"/api/v1/defects/{analysis.id}/generate-draft/", {}, format="json"
+        )
+        self.assertEqual(draft.status_code, 200)
+        self.assertFalse(draft.data["is_approved_by_human"])
+
+        analysis.refresh_from_db()
+        self.assertEqual(analysis.difference_index, 0.75)
+        self.assertEqual(analysis.description, "Human-approved description")
+        self.assertEqual(analysis.bounding_boxes, [{"x": 1}])
+        self.assertTrue(analysis.is_approved_by_human)
+
+    def test_analyze_requires_return_session(self):
+        tool = tools.create_tool(name="Issuance Only")
+        session, _ = sessions.create_or_sync_session(
+            tool=tool,
+            inspector=self.inspector,
+            session_type="ISSUANCE",
+        )
+
+        response = self.client.post(
+            f"/api/v1/sessions/{session.id}/analyze/", {}, format="json"
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["code"], "invalid_session_type")
+
+    def test_qr_image_returns_typed_not_implemented_problem(self):
+        tool = tools.create_tool(name="QR Placeholder")
+        response = self.client.get(f"/api/v1/tools/{tool.id}/qr-image/")
+        self.assertEqual(response.status_code, 501)
+        self.assertEqual(response.data["code"], "qr_render_not_implemented")

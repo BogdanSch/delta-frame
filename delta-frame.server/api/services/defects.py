@@ -36,6 +36,26 @@ def get_defect_by_id(defect_id: UUID) -> DefectAnalysis:
         "session__tool", "angle", "before_photo", "after_photo"
     ).get(pk=defect_id)
 
+
+def compute_difference_index(analysis: DefectAnalysis) -> dict:
+    """Return a placeholder CV result without changing stored analysis values."""
+    return {
+        "defect_id": analysis.id,
+        "difference_index": 0.0,
+        "bounding_boxes": [],
+        "is_placeholder": True,
+    }
+
+
+def analyze_session_defects(session: InspectionSession) -> dict:
+    """Return a placeholder analysis result for an inspection session."""
+    return {
+        "session_id": session.id,
+        "analyzed_count": 0,
+        "results": [],
+    }
+
+
 def upsert_defect_analysis(
     *,
     session: InspectionSession,

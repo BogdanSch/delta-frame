@@ -2,6 +2,7 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db.models import ProtectedError, QuerySet
+from api.exceptions import NotImplementedAPIError
 from api.models import Tool
 
 ALLOWED_UPDATE_FIELDS = {"name", "description", "status"}
@@ -21,6 +22,12 @@ def get_tool_by_qr(qr_code: str) -> Tool:
     """Normalize a QR code and fetch the matching tool with prefetched camera angles."""
     normalized_qr = qr_code.strip().upper()
     return Tool.objects.prefetch_related("camera_angles").get(qr_code=normalized_qr)
+
+
+def render_qr_image(tool: Tool) -> None:
+    """Placeholder for QR image rendering."""
+    raise NotImplementedAPIError(code="qr_render_not_implemented")
+
 
 def create_tool(*, name: str, description: str = "") -> Tool:
     """Create a tool with a stripped name; QR code is generated on save."""
