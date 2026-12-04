@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from api.dtos.common import ProblemDetailDTO
-from api.dtos.defects import ApproveDefectRequestDTO, DefectAnalysisResponseDTO, UpdateDefectRequestDTO
+from api.dtos.defects import ApproveDefectRequestDTO, CreateDefectRequestDTO, DefectAnalysisResponseDTO, UpdateDefectRequestDTO
 from api.models import DefectAnalysis
 from api.permissions import IsAdmin, IsInspector, IsReadOnly
 from api.services import defects as defect_service
@@ -19,7 +19,7 @@ def get_defect(defect_id: UUID) -> DefectAnalysis:
     except DefectAnalysis.DoesNotExist as exc:
         raise Http404("Defect analysis not found.") from exc
 
-class DefectListView(APIView):
+class DefectListCreateView(APIView):
     permission_classes = [IsAuthenticated, IsInspector | IsAdmin | IsReadOnly]
 
     @extend_schema(
@@ -47,6 +47,24 @@ class DefectListView(APIView):
         return Response(
             DefectAnalysisResponseDTO(queryset, many=True).data,
             status=status.HTTP_200_OK,
+        )
+
+    @extend_schema(
+        tags=['Defects'],
+        request=CreateDefectRequestDTO,
+        responses={
+            201: DefectAnalysisResponseDTO,
+            400: ProblemDetailDTO,
+            403: ProblemDetailDTO,
+        },
+    )
+    def post(self, request):
+        dto = CreateDefectRequestDTO(data=request.data)
+        dto.is_valid(raise_exception=True)
+        analysis = defect_service.create_defect_analysis(**dto.validated_data)
+        return Response(
+            DefectAnalysisResponseDTO(analysis).data,
+            status=status.HTTP_201_CREATED,
         )
 
 class DefectDetailView(APIView):
@@ -109,7 +127,6 @@ class DefectDetailView(APIView):
         defect = get_defect(defect_id)
         defect_service.delete_defect_analysis(defect)
         return Response(status=status.HTTP_204_NO_CONTENT)
-
 
 class DefectApproveView(APIView):
     permission_classes = [IsAuthenticated, IsInspector | IsAdmin]

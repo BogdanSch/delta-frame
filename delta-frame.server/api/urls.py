@@ -28,7 +28,6 @@ urlpatterns = [
         SpectacularRedocView.as_view(url_name="openapi-schema"),
         name="redoc-ui",
     ),
-    # Users & Equipment Registry
     path("api/v1/users/me/", users.UserMeView.as_view(), name="user-me"),
     path("api/v1/users/", users.UserListCreateView.as_view(), name="user-list"),
     path(
@@ -97,7 +96,7 @@ urlpatterns = [
         photos.PhotoDetailView.as_view(),
         name="photo-detail",
     ),
-    path("api/v1/defects/", defects.DefectListView.as_view(), name="defect-list"),
+    path("api/v1/defects/", defects.DefectListCreateView.as_view(), name="defect-list"),
     path(
         "api/v1/defects/<uuid:defect_id>/",
         defects.DefectDetailView.as_view(),

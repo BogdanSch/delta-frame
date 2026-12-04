@@ -1,5 +1,35 @@
 from rest_framework import serializers
 
+class CreateDefectRequestDTO(serializers.Serializer):
+    session_id = serializers.UUIDField()
+    angle_id = serializers.IntegerField(min_value=1)
+    before_photo_id = serializers.UUIDField()
+    after_photo_id = serializers.UUIDField()
+    difference_index = serializers.FloatField(
+        min_value=0.0,
+        max_value=1.0,
+        required=False,
+        default=0.0,
+    )
+    description = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default='',
+    )
+    bounding_boxes = serializers.ListField(
+        child=serializers.DictField(),
+        required=False,
+        default=list,
+    )
+
+    def validate(self, attrs: dict) -> dict:
+        if attrs['before_photo_id'] == attrs['after_photo_id']:
+            raise serializers.ValidationError(
+                {'after_photo_id': 'before_photo_id and after_photo_id must reference different photos.'},
+                code='identical_photos',
+            )
+        return attrs
+
 class UpdateDefectRequestDTO(serializers.Serializer):
     difference_index = serializers.FloatField(
         min_value=0.0, max_value=1.0, required=False

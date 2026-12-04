@@ -26,7 +26,6 @@ from api.exceptions import problem_detail_response
 from api.models import User
 from api.services import users as user_service
 
-
 class RegisterView(APIView):
     permission_classes = [AllowAny]
 
@@ -83,7 +82,6 @@ class RegisterView(APIView):
             UserResponseDTO(user).data, status=status.HTTP_201_CREATED
         )
 
-
 class LoginView(APIView):
     permission_classes = [AllowAny]
 
@@ -123,7 +121,6 @@ class LoginView(APIView):
             LoginResponseDTO(response_data).data, status=status.HTTP_200_OK
         )
 
-
 class TokenRefreshView(APIView):
     permission_classes = [AllowAny]
 
@@ -154,7 +151,6 @@ class TokenRefreshView(APIView):
             TokenRefreshResponseDTO(token_data.validated_data).data,
             status=status.HTTP_200_OK,
         )
-
 
 class LogoutView(APIView):
     permission_classes = [IsAuthenticated]

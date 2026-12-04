@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import QuerySet
 from api.models import CameraAngle, DefectAnalysis, InspectionSession, PhotoRecord
 
@@ -36,6 +37,68 @@ def get_defect_by_id(defect_id: UUID) -> DefectAnalysis:
         "session__tool", "angle", "before_photo", "after_photo"
     ).get(pk=defect_id)
 
+@transaction.atomic
+def create_defect_analysis(
+    *,
+    session_id: UUID,
+    angle_id: int,
+    before_photo_id: UUID,
+    after_photo_id: UUID,
+    difference_index: float = 0.0,
+    description: str = '',
+    bounding_boxes: list[dict] | None = None,
+) -> DefectAnalysis:
+    try:
+        session = InspectionSession.objects.select_related('tool').get(id=session_id)
+        angle = CameraAngle.objects.get(id=angle_id)
+        before_photo = PhotoRecord.objects.select_related('session').get(id=before_photo_id)
+        after_photo = PhotoRecord.objects.select_related('session').get(id=after_photo_id)
+    except (InspectionSession.DoesNotExist, CameraAngle.DoesNotExist, PhotoRecord.DoesNotExist) as exc:
+        raise ValidationError(
+            'One or more referenced resources (session, angle, before_photo, after_photo) do not exist.',
+            code='related_resource_not_found',
+        ) from exc
+
+    if angle.tool_id != session.tool_id:
+        raise ValidationError(
+            'Camera angle does not belong to the inspection session tool.',
+            code='angle_tool_mismatch',
+        )
+
+    if before_photo.angle_id != angle.id or after_photo.angle_id != angle.id:
+        raise ValidationError(
+            'Both before_photo and after_photo must match the specified camera angle.',
+            code='photo_angle_mismatch',
+        )
+
+    if before_photo.session.tool_id != session.tool_id or after_photo.session_id != session.id:
+        raise ValidationError(
+            'after_photo must belong to this session and before_photo must belong to the same tool.',
+            code='photo_session_mismatch',
+        )
+
+    if DefectAnalysis.objects.filter(session=session, angle=angle).exists():
+        raise ValidationError(
+            'A defect analysis already exists for this session and camera angle.',
+            code='duplicate_session_angle_analysis',
+        )
+
+    if hasattr(after_photo, 'analysis_as_after'):
+        raise ValidationError(
+            'The specified after_photo is already linked to another defect analysis.',
+            code='after_photo_already_analyzed',
+        )
+
+    return DefectAnalysis.objects.create(
+        session=session,
+        angle=angle,
+        before_photo=before_photo,
+        after_photo=after_photo,
+        difference_index=difference_index,
+        description=description,
+        bounding_boxes=bounding_boxes or [],
+        is_approved_by_human=False,
+    )
 
 def compute_difference_index(analysis: DefectAnalysis) -> dict:
     """Return a placeholder CV result without changing stored analysis values."""
@@ -46,7 +109,6 @@ def compute_difference_index(analysis: DefectAnalysis) -> dict:
         "is_placeholder": True,
     }
 
-
 def analyze_session_defects(session: InspectionSession) -> dict:
     """Return a placeholder analysis result for an inspection session."""
     return {
@@ -54,7 +116,6 @@ def analyze_session_defects(session: InspectionSession) -> dict:
         "analyzed_count": 0,
         "results": [],
     }
-
 
 def upsert_defect_analysis(
     *,
