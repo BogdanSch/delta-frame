@@ -69,3 +69,19 @@ class DefectAnalysisResponseDTO(serializers.Serializer):
         if obj.after_photo and obj.after_photo.image_file:
             return obj.after_photo.image_file.url
         return ""
+
+class ComputeDiffResponseDTO(serializers.Serializer):
+    defect_id = serializers.UUIDField()
+    difference_index = serializers.FloatField()
+    bounding_boxes = serializers.ListField(child=serializers.DictField())
+
+class SessionAnalyzeResponseDTO(serializers.Serializer):
+    session_id = serializers.UUIDField()
+    analyzed_count = serializers.IntegerField()
+    skipped_count = serializers.IntegerField()
+    results = ComputeDiffResponseDTO(many=True)
+
+class GenerateDraftResponseDTO(serializers.Serializer):
+    defect_id = serializers.UUIDField()
+    description = serializers.CharField()
+    is_approved_by_human = serializers.BooleanField()

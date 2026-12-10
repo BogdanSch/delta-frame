@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from api.dtos.common import ProblemDetailDTO
+from api.dtos.defects import SessionAnalyzeResponseDTO
 from api.dtos.sessions import (
     CompleteSessionRequestDTO,
     CreateSessionRequestDTO,
@@ -18,6 +19,7 @@ from api.dtos.sessions import (
 )
 from api.models import InspectionSession, Tool, User
 from api.permissions import IsAdmin, IsInspector, IsReadOnly
+from api.services import defects as defect_service
 from api.services import sessions as session_service
 
 def resolve_tool_and_worker(tool_id: UUID, worker_id: int | None) -> tuple[Tool, User | None]:
@@ -239,5 +241,28 @@ class SessionCompleteView(APIView):
         full_session = session_service.get_session_by_id(completed.id)
         return Response(
             SessionDetailResponseDTO(full_session).data,
+            status=status.HTTP_200_OK,
+        )
+
+
+class SessionAnalyzeView(APIView):
+    permission_classes = [IsAuthenticated, IsInspector | IsAdmin]
+
+    @extend_schema(
+        tags=["Sessions"],
+        request=None,
+        responses={
+            200: SessionAnalyzeResponseDTO,
+            400: ProblemDetailDTO,
+            401: ProblemDetailDTO,
+            403: ProblemDetailDTO,
+            404: ProblemDetailDTO,
+        },
+    )
+    def post(self, request, session_id: UUID):
+        session = get_session(session_id)
+        result = defect_service.analyze_session_defects(session)
+        return Response(
+            SessionAnalyzeResponseDTO(result).data,
             status=status.HTTP_200_OK,
         )

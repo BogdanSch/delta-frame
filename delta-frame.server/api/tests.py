@@ -1,15 +1,35 @@
+import io
+import json
 import shutil
 import tempfile
-
 from datetime import timedelta
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
+
+import cv2
+import numpy as np
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.utils import timezone
+from google.genai import errors as genai_errors
 from rest_framework.test import APIClient
-from api.models import CameraAngle, DefectAnalysis, InspectionSession, PhotoRecord, Tool, User
+from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
+
+from api.models import CameraAngle, DefectAnalysis, InspectionSession, PhotoRecord, Tool
 from api.services import camera_angles, defects, photos, sessions, tools, users
+
+def _make_png_bytes(width: int = 120, height: int = 120, draw_box: bool = False) -> bytes:
+    rng = np.random.default_rng(seed=42)
+    img = rng.integers(80, 120, size=(height, width, 3), dtype=np.uint8)
+    # Add deterministic structural texture so SSIM is well-defined
+    cv2.rectangle(img, (10, 10), (110, 110), (180, 180, 180), 2)
+    cv2.circle(img, (60, 60), 25, (60, 60, 60), 2)
+    if draw_box:
+        cv2.rectangle(img, (35, 35), (85, 85), (255, 255, 255), -1)
+    ok, buf = cv2.imencode(".png", img)
+    assert ok
+    return buf.tobytes()
 
 class UserServiceTests(TestCase):
     def test_create_list_update_and_deactivate_user(self):
@@ -167,8 +187,10 @@ class SessionPhotoAndDefectServiceTests(TestCase):
             target_lux=400,
         )
 
-    def _dummy_image(self, name="frame.jpg"):
-        return SimpleUploadedFile(name, b"fake-jpeg-bytes", content_type="image/jpeg")
+    def _dummy_image(self, name="frame.png", draw_box=False):
+        return SimpleUploadedFile(
+            name, _make_png_bytes(draw_box=draw_box), content_type="image/png"
+        )
 
     def test_session_sync_complete_and_delete_guards(self):
         with self.assertRaises(ValidationError) as ctx:
@@ -209,6 +231,20 @@ class SessionPhotoAndDefectServiceTests(TestCase):
             sessions.delete_session(issuance)
         self.assertEqual(ctx.exception.code, "session_locked")
 
+        # Cannot complete without photos
+        with self.assertRaises(ValidationError) as ctx:
+            sessions.complete_session(issuance, conclusion="CLEAN")
+        self.assertEqual(ctx.exception.code, "no_photos_recorded")
+
+        photos.record_photo(
+            session=issuance,
+            angle=self.angle,
+            image_file=self._dummy_image("issuance.png"),
+            source_device="IOT",
+            measured_distance_cm=25.0,
+            measured_lux=400,
+        )
+
         completed_issuance = sessions.complete_session(issuance, conclusion="CLEAN")
         self.tool.refresh_from_db()
         self.assertEqual(completed_issuance.status, "COMPLETED")
@@ -227,13 +263,28 @@ class SessionPhotoAndDefectServiceTests(TestCase):
             )
         self.assertEqual(ctx.exception.code, "tool_unavailable")
 
-        # RETURN -> DAMAGED -> MAINTENANCE
+        # RETURN -> DAMAGED -> MAINTENANCE (requires approved defects)
         ret_session, _ = sessions.create_or_sync_session(
             tool=self.tool,
             inspector=self.inspector,
             worker=self.worker,
             session_type="RETURN",
         )
+        photos.record_photo(
+            session=ret_session,
+            angle=self.angle,
+            image_file=self._dummy_image("return.png"),
+            source_device="IOT",
+            measured_distance_cm=25.0,
+            measured_lux=400,
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            sessions.complete_session(ret_session, conclusion="DAMAGED")
+        self.assertEqual(ctx.exception.code, "unapproved_defects")
+
+        analysis = defects.list_defects(session_id=ret_session.id).get()
+        defects.approve_defect_analysis(analysis, description="Approved")
+
         sessions.complete_session(ret_session, conclusion="DAMAGED")
         self.tool.refresh_from_db()
         self.assertEqual(self.tool.status, "MAINTENANCE")
@@ -271,23 +322,35 @@ class SessionPhotoAndDefectServiceTests(TestCase):
         before_photo = photos.record_photo(
             session=issuance,
             angle=self.angle,
-            image_file=self._dummy_image("before.jpg"),
+            image_file=self._dummy_image("before.png"),
             source_device="IOT",
             measured_distance_cm=26.5,
             measured_lux=410,
         )
-        self.assertTrue(before_photo.is_geometry_valid)
+        self.assertTrue(before_photo.is_telemetry_valid)
+
+        # Lux outside +-25% tolerance invalidates telemetry even when distance is exact
+        bad_lux_photo = photos.record_photo(
+            session=issuance,
+            angle=self.angle,
+            image_file=self._dummy_image("badlux.png"),
+            source_device="IOT",
+            measured_distance_cm=25.0,
+            measured_lux=600,
+        )
+        self.assertFalse(bad_lux_photo.is_telemetry_valid)
 
         # Re-upload replaces cleanly without violating unique_session_angle_photo
         before_photo_2 = photos.record_photo(
             session=issuance,
             angle=self.angle,
-            image_file=self._dummy_image("before2.jpg"),
+            image_file=self._dummy_image("before2.png"),
             source_device="IOT",
             measured_distance_cm=25.0,
             measured_lux=400,
         )
         self.assertEqual(before_photo_2.id, before_photo.id)
+        self.assertTrue(before_photo_2.is_telemetry_valid)
         self.assertEqual(
             list(photos.list_photos_for_session(issuance.id)), [before_photo_2]
         )
@@ -303,12 +366,12 @@ class SessionPhotoAndDefectServiceTests(TestCase):
         after_photo = photos.record_photo(
             session=ret_session,
             angle=self.angle,
-            image_file=self._dummy_image("after.jpg"),
+            image_file=self._dummy_image("after.png"),
             source_device="MOBILE",
             measured_distance_cm=32.0,
             measured_lux=390,
         )
-        self.assertFalse(after_photo.is_geometry_valid)
+        self.assertFalse(after_photo.is_telemetry_valid)
 
         # RETURN photo automatically paired with issuance baseline
         analysis = defects.list_defects(session_id=ret_session.id).get()
@@ -329,7 +392,7 @@ class SessionPhotoAndDefectServiceTests(TestCase):
             analysis,
             difference_index=0.42,
             description="Scratch on housing",
-            bounding_boxes=[{"x": 10, "y": 20, "w": 30, "h": 40}],
+            bounding_boxes=[{"x": 0.1, "y": 0.2, "w": 0.3, "h": 0.4}],
         )
         self.assertEqual(updated.difference_index, 0.42)
 
@@ -342,7 +405,6 @@ class SessionPhotoAndDefectServiceTests(TestCase):
         with self.assertRaises(ValidationError) as ctx:
             defects.delete_defect_analysis(approved)
         self.assertEqual(ctx.exception.code, "analysis_approved")
-
 
 class AuthEndpointTests(TestCase):
     def setUp(self):
@@ -444,126 +506,346 @@ class AuthEndpointTests(TestCase):
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.data["code"], "invalid_credentials")
 
-
-class PlaceholderEndpointTests(TestCase):
+class Labwork3FeatureTests(TestCase):
     def setUp(self):
+        self.media_dir = tempfile.mkdtemp()
+        self.override = override_settings(MEDIA_ROOT=self.media_dir)
+        self.override.enable()
+        self.addCleanup(self.override.disable)
+        self.addCleanup(shutil.rmtree, self.media_dir, True)
+
         self.client = APIClient()
+        self.admin = users.create_user(
+            username="admin_op", password="pw", role="ADMIN"
+        )
         self.inspector = users.create_user(
-            username="placeholder-inspector",
-            password="secret",
-            role="INSPECTOR",
+            username="station_workshop_01", password="pw", role="INSPECTOR"
         )
-        self.client.force_authenticate(self.inspector)
-
-    def test_batch_sync_validates_outer_request_before_returning_not_implemented(self):
-        invalid = self.client.post(
-            "/api/v1/sessions/batch-sync/", {}, format="json"
+        self.other_station = users.create_user(
+            username="station_warehouse_02", password="pw", role="INSPECTOR"
         )
-        self.assertEqual(invalid.status_code, 400)
-
-        valid = self.client.post(
-            "/api/v1/sessions/batch-sync/",
-            {
-                "session": {
-                    "id": str(uuid4()),
-                    "tool_id": str(uuid4()),
-                    "worker_id": None,
-                    "session_type": "RETURN",
-                    "created_at": timezone.now().isoformat(),
-                },
-                "photos": [],
-            },
-            format="json",
+        self.worker = users.create_user(
+            username="worker_op", password="pw", role="WORKER"
         )
-        self.assertEqual(valid.status_code, 501)
-        self.assertEqual(valid.data["code"], "batch_sync_not_implemented")
-
-    def test_compute_diff_and_generate_draft_do_not_change_analysis(self):
-        tool = tools.create_tool(name="Placeholder Tool")
-        angle = camera_angles.create_camera_angle(
-            tool=tool,
+        self.tool = tools.create_tool(name="Calibrated Impact Wrench")
+        self.angle = camera_angles.create_camera_angle(
+            tool=self.tool,
             name="Front",
             target_distance_cm=25.0,
             target_lux=400,
+            tolerance_margin_cm=2.5,
         )
-        issuance = InspectionSession.objects.create(
-            tool=tool,
+
+    def _upload_file(self, name="img.png", draw_box=False):
+        return SimpleUploadedFile(
+            name, _make_png_bytes(draw_box=draw_box), content_type="image/png"
+        )
+
+    def _create_paired_defect(self, *, draw_box: bool = True) -> tuple[InspectionSession, DefectAnalysis]:
+        issuance, _ = sessions.create_or_sync_session(
+            tool=self.tool,
             inspector=self.inspector,
+            worker=self.worker,
             session_type="ISSUANCE",
-            created_at=timezone.now(),
         )
-        return_session = InspectionSession.objects.create(
-            tool=tool,
-            inspector=self.inspector,
-            session_type="RETURN",
-            created_at=timezone.now(),
-        )
-        before_photo = PhotoRecord.objects.create(
+        photos.record_photo(
             session=issuance,
-            angle=angle,
-            image_file="before.jpg",
-            source_device="MOBILE",
+            angle=self.angle,
+            image_file=self._upload_file("before.png", draw_box=False),
+            source_device="IOT",
             measured_distance_cm=25.0,
             measured_lux=400,
-            is_geometry_valid=True,
-            timestamp=timezone.now(),
         )
-        after_photo = PhotoRecord.objects.create(
-            session=return_session,
-            angle=angle,
-            image_file="after.jpg",
-            source_device="MOBILE",
-            measured_distance_cm=25.0,
-            measured_lux=400,
-            is_geometry_valid=True,
-            timestamp=timezone.now(),
-        )
-        analysis = DefectAnalysis.objects.create(
-            session=return_session,
-            angle=angle,
-            before_photo=before_photo,
-            after_photo=after_photo,
-            difference_index=0.75,
-            description="Human-approved description",
-            bounding_boxes=[{"x": 1}],
-            is_approved_by_human=True,
-        )
+        sessions.complete_session(issuance, conclusion="CLEAN")
 
-        compute = self.client.post(
-            f"/api/v1/defects/{analysis.id}/compute-diff/", {}, format="json"
-        )
-        self.assertEqual(compute.status_code, 200)
-        self.assertTrue(compute.data["is_placeholder"])
-        self.assertEqual(compute.data["difference_index"], 0.0)
-
-        draft = self.client.post(
-            f"/api/v1/defects/{analysis.id}/generate-draft/", {}, format="json"
-        )
-        self.assertEqual(draft.status_code, 200)
-        self.assertFalse(draft.data["is_approved_by_human"])
-
-        analysis.refresh_from_db()
-        self.assertEqual(analysis.difference_index, 0.75)
-        self.assertEqual(analysis.description, "Human-approved description")
-        self.assertEqual(analysis.bounding_boxes, [{"x": 1}])
-        self.assertTrue(analysis.is_approved_by_human)
-
-    def test_analyze_requires_return_session(self):
-        tool = tools.create_tool(name="Issuance Only")
-        session, _ = sessions.create_or_sync_session(
-            tool=tool,
+        ret_session, _ = sessions.create_or_sync_session(
+            tool=self.tool,
             inspector=self.inspector,
+            worker=self.worker,
+            session_type="RETURN",
+        )
+        photos.record_photo(
+            session=ret_session,
+            angle=self.angle,
+            image_file=self._upload_file("after.png", draw_box=draw_box),
+            source_device="IOT",
+            measured_distance_cm=25.0,
+            measured_lux=400,
+        )
+        analysis = defects.list_defects(session_id=ret_session.id).get()
+        return ret_session, analysis
+
+    def test_cv_compute_diff_identical_vs_damaged_and_approval_guard(self):
+        self.client.force_authenticate(self.inspector)
+
+        # Identical images -> very low difference_index, empty bounding_boxes
+        ret_same, analysis_same = self._create_paired_defect(draw_box=False)
+        res_same = self.client.post(
+            f"/api/v1/defects/{analysis_same.id}/compute-diff/", {}, format="json"
+        )
+        self.assertEqual(res_same.status_code, 200)
+        self.assertLess(res_same.data["difference_index"], 0.02)
+        self.assertEqual(res_same.data["bounding_boxes"], [])
+
+        # Complete clean return so tool returns to AVAILABLE
+        defects.approve_defect_analysis(analysis_same, description="Clean")
+        sessions.complete_session(ret_same, conclusion="CLEAN")
+
+        # Synthetic scratch/patch -> elevated difference_index and localized bounding boxes
+        ret_dmg, analysis_dmg = self._create_paired_defect(draw_box=True)
+        res_analyze = self.client.post(
+            f"/api/v1/sessions/{ret_dmg.id}/analyze/", {}, format="json"
+        )
+        self.assertEqual(res_analyze.status_code, 200)
+        self.assertEqual(res_analyze.data["analyzed_count"], 1)
+        self.assertEqual(res_analyze.data["skipped_count"], 0)
+        self.assertGreater(res_analyze.data["results"][0]["difference_index"], 0.05)
+        self.assertGreaterEqual(len(res_analyze.data["results"][0]["bounding_boxes"]), 1)
+
+        box = res_analyze.data["results"][0]["bounding_boxes"][0]
+        for key in ("x", "y", "w", "h", "confidence"):
+            self.assertIn(key, box)
+            self.assertGreaterEqual(box[key], 0.0)
+            self.assertLessEqual(box[key], 1.0)
+
+        # Approved defects cannot be recomputed and are skipped during analyze
+        defects.approve_defect_analysis(analysis_dmg, description="Verified damage")
+        locked_resp = self.client.post(
+            f"/api/v1/defects/{analysis_dmg.id}/compute-diff/", {}, format="json"
+        )
+        self.assertEqual(locked_resp.status_code, 400)
+        self.assertEqual(locked_resp.data["code"], "defect_already_approved")
+
+        res_reanalyze = self.client.post(
+            f"/api/v1/sessions/{ret_dmg.id}/analyze/", {}, format="json"
+        )
+        self.assertEqual(res_reanalyze.status_code, 200)
+        self.assertEqual(res_reanalyze.data["analyzed_count"], 0)
+        self.assertEqual(res_reanalyze.data["skipped_count"], 1)
+
+    def test_analyze_rejects_issuance_session(self):
+        self.client.force_authenticate(self.inspector)
+        issuance, _ = sessions.create_or_sync_session(
+            tool=self.tool,
+            inspector=self.inspector,
+            worker=self.worker,
             session_type="ISSUANCE",
         )
-
         response = self.client.post(
-            f"/api/v1/sessions/{session.id}/analyze/", {}, format="json"
+            f"/api/v1/sessions/{issuance.id}/analyze/", {}, format="json"
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.data["code"], "invalid_session_type")
 
-    def test_qr_image_returns_typed_not_implemented_problem(self):
-        tool = tools.create_tool(name="QR Placeholder")
-        response = self.client.get(f"/api/v1/tools/{tool.id}/qr-image/")
-        self.assertEqual(response.status_code, 501)
-        self.assertEqual(response.data["code"], "qr_render_not_implemented")
+    @override_settings(GEMINI_API_KEY="fake-key", VISION_LLM_MOCK_MODE=False)
+    @patch("api.services.llm.genai.Client")
+    def test_gemini_vision_draft_and_error_handling(self, mock_client_cls):
+        self.client.force_authenticate(self.inspector)
+        _, analysis = self._create_paired_defect(draw_box=True)
+
+        mock_client = MagicMock()
+        mock_client.models.generate_content.return_value = MagicMock(
+            text="Surface scuffing observed near central housing."
+        )
+        mock_client_cls.return_value = mock_client
+
+        resp = self.client.post(
+            f"/api/v1/defects/{analysis.id}/generate-draft/", {}, format="json"
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(
+            resp.data["description"],
+            "Surface scuffing observed near central housing.",
+        )
+        self.assertFalse(resp.data["is_approved_by_human"])
+        mock_client.models.generate_content.assert_called_once()
+
+        # APIError maps cleanly to 502 Problem Detail
+        mock_client.models.generate_content.side_effect = genai_errors.APIError(
+            503, {"error": {"message": "Upstream overloaded"}}
+        )
+        err_resp = self.client.post(
+            f"/api/v1/defects/{analysis.id}/generate-draft/", {}, format="json"
+        )
+        self.assertEqual(err_resp.status_code, 502)
+        self.assertEqual(err_resp.data["code"], "vision_llm_unavailable")
+
+        # Approved defect rejects regeneration
+        defects.approve_defect_analysis(analysis)
+        approved_resp = self.client.post(
+            f"/api/v1/defects/{analysis.id}/generate-draft/", {}, format="json"
+        )
+        self.assertEqual(approved_resp.status_code, 400)
+        self.assertEqual(approved_resp.data["code"], "defect_already_approved")
+
+    def test_session_completion_requires_worker_and_conclusion(self):
+        session, _ = sessions.create_or_sync_session(
+            tool=self.tool,
+            inspector=self.inspector,
+            worker=None,
+            session_type="ISSUANCE",
+        )
+        photos.record_photo(
+            session=session,
+            angle=self.angle,
+            image_file=self._upload_file("p1.png"),
+            source_device="IOT",
+            measured_distance_cm=25.0,
+            measured_lux=400,
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            sessions.complete_session(session)
+        self.assertEqual(ctx.exception.code, "worker_required")
+
+        sessions.update_session(session, worker=self.worker)
+        completed = sessions.complete_session(session)
+        self.assertEqual(completed.conclusion, "CLEAN")
+
+        ret_session, _ = sessions.create_or_sync_session(
+            tool=self.tool,
+            inspector=self.inspector,
+            worker=None,
+            session_type="RETURN",
+        )
+        photos.record_photo(
+            session=ret_session,
+            angle=self.angle,
+            image_file=self._upload_file("p2.png"),
+            source_device="IOT",
+            measured_distance_cm=25.0,
+            measured_lux=400,
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            sessions.complete_session(ret_session, conclusion="CLEAN")
+        self.assertEqual(ctx.exception.code, "worker_required")
+
+        sessions.update_session(ret_session, worker=self.worker)
+        with self.assertRaises(ValidationError) as ctx:
+            sessions.complete_session(ret_session, conclusion=None)
+        self.assertEqual(ctx.exception.code, "conclusion_required")
+
+    def test_batch_sync_idempotency_and_multi_station_sync_status(self):
+        self.client.force_authenticate(self.inspector)
+        session_id = str(uuid4())
+        photo_id = str(uuid4())
+        captured_at = (timezone.now() - timedelta(hours=10)).isoformat()
+
+        manifest = {
+            "id": session_id,
+            "tool_id": str(self.tool.id),
+            "worker_id": self.worker.id,
+            "session_type": "ISSUANCE",
+            "created_at": captured_at,
+            "complete": False,
+            "photos": [
+                {
+                    "id": photo_id,
+                    "angle_id": self.angle.id,
+                    "file_field": "photo_0",
+                    "source_device": "IOT",
+                    "measured_distance_cm": 25.0,
+                    "measured_lux": 400,
+                    "timestamp": captured_at,
+                }
+            ],
+        }
+
+        resp1 = self.client.post(
+            "/api/v1/sessions/batch-sync/",
+            {
+                "manifest": json.dumps(manifest),
+                "photo_0": self._upload_file("sync1.png"),
+            },
+            format="multipart",
+        )
+        self.assertEqual(resp1.status_code, 200)
+        self.assertEqual(resp1.data["synced_photos_count"], 1)
+        self.assertEqual(resp1.data["created_defects_count"], 0)
+
+        # Retry identical batch-sync bundle idempotently
+        resp2 = self.client.post(
+            "/api/v1/sessions/batch-sync/",
+            {
+                "manifest": json.dumps(manifest),
+                "photo_0": self._upload_file("sync1_retry.png"),
+            },
+            format="multipart",
+        )
+        self.assertEqual(resp2.status_code, 200)
+        self.assertEqual(InspectionSession.objects.filter(id=session_id).count(), 1)
+        self.assertEqual(PhotoRecord.objects.filter(session_id=session_id).count(), 1)
+
+        # Station 1 synced 10h ago -> is_overdue=True
+        status1 = self.client.get("/api/v1/sync/status/")
+        self.assertEqual(status1.status_code, 200)
+        self.assertEqual(status1.data["station_id"], self.inspector.id)
+        self.assertTrue(status1.data["is_overdue"])
+
+        # Station 2 has never synced -> isolated last_synced_at=None, is_overdue=False
+        status2 = self.client.get(
+            f"/api/v1/sync/status/?station_id={self.other_station.id}"
+        )
+        self.assertEqual(status2.status_code, 200)
+        self.assertEqual(status2.data["station_id"], self.other_station.id)
+        self.assertIsNone(status2.data["last_synced_at"])
+        self.assertFalse(status2.data["is_overdue"])
+
+    def test_qr_image_analytics_and_admin_ops_permissions(self):
+        self.client.force_authenticate(self.inspector)
+        qr_resp = self.client.get(f"/api/v1/tools/{self.tool.id}/qr-image/")
+        self.assertEqual(qr_resp.status_code, 200)
+        self.assertEqual(qr_resp["Content-Type"], "image/png")
+        self.assertTrue(qr_resp.content.startswith(b"\x89PNG"))
+
+        # Seed return + damaged completion + analytics
+        ret_session, analysis = self._create_paired_defect(draw_box=True)
+        defects.update_analysis_results(
+            analysis, difference_index=0.5, description="Dent"
+        )
+        defects.approve_defect_analysis(analysis)
+        sessions.complete_session(ret_session, conclusion="DAMAGED")
+
+        dash_resp = self.client.get("/api/v1/analytics/dashboard/")
+        self.assertEqual(dash_resp.status_code, 200)
+        self.assertEqual(dash_resp.data["tools_by_status"]["MAINTENANCE"], 1)
+        self.assertEqual(dash_resp.data["damaged_return_rate"], 100.0)
+        self.assertEqual(dash_resp.data["mean_approved_difference_index"], 0.5)
+        self.assertEqual(dash_resp.data["first_pass_telemetry_rate"], 100.0)
+
+        # Non-admin receives 403 on /api/v1/admin/...
+        forbidden = self.client.post(
+            f"/api/v1/admin/tools/{self.tool.id}/resolve-maintenance/",
+            {},
+            format="json",
+        )
+        self.assertEqual(forbidden.status_code, 403)
+
+        # Admin resolves maintenance, exports CSV report, and checks/purges expired tokens
+        self.client.force_authenticate(self.admin)
+        resolve_resp = self.client.post(
+            f"/api/v1/admin/tools/{self.tool.id}/resolve-maintenance/",
+            {},
+            format="json",
+        )
+        self.assertEqual(resolve_resp.status_code, 200)
+        self.assertEqual(resolve_resp.data["status"], "AVAILABLE")
+
+        csv_resp = self.client.get("/api/v1/admin/reports/inspections/?export=csv")
+        self.assertEqual(csv_resp.status_code, 200)
+        self.assertIn("text/csv", csv_resp["Content-Type"])
+        self.assertIn(self.tool.qr_code, csv_resp.content.decode("utf-8"))
+
+        OutstandingToken.objects.create(
+            user=self.worker,
+            jti="expired-jti-1",
+            token="expired-token",
+            created_at=timezone.now() - timedelta(days=10),
+            expires_at=timezone.now() - timedelta(days=1),
+        )
+        health_resp = self.client.get(
+            "/api/v1/admin/system-health/?purge_expired_tokens=true"
+        )
+        self.assertEqual(health_resp.status_code, 200)
+        self.assertTrue(health_resp.data["database_connected"])
+        self.assertEqual(health_resp.data["purged_tokens_count"], 1)
+        self.assertEqual(health_resp.data["expired_tokens_count"], 0)

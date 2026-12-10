@@ -1,11 +1,13 @@
 from datetime import datetime
 from uuid import UUID
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.files.base import File
 from django.db import transaction
 from django.db.models import ProtectedError, QuerySet
 from django.utils import timezone
+
 from api.models import CameraAngle, InspectionSession, PhotoRecord
 from api.services import defects
 
@@ -33,7 +35,7 @@ def get_latest_issuance_photo(
             angle_id=angle_id,
             session__session_type="ISSUANCE",
         )
-        .order_by("-is_geometry_valid", "-timestamp")
+        .order_by("-is_telemetry_valid", "-timestamp")
         .first()
     )
 
@@ -49,17 +51,24 @@ def record_photo(
     measured_lux: int,
     timestamp: datetime | None = None,
 ) -> PhotoRecord:
-    """Validate geometry server-side, upsert a photo, and pair RETURN frames for analysis."""
+    """Validate distance and lux telemetry server-side, upsert a photo, and pair RETURN frames."""
     if angle.tool_id != session.tool_id:
         raise ValidationError(
             "Camera angle does not belong to the session's tool.",
             code="angle_tool_mismatch",
         )
 
-    is_geometry_valid = (
+    distance_ok = (
         abs(measured_distance_cm - angle.target_distance_cm)
         <= angle.tolerance_margin_cm
     )
+    lux_ok = (
+        (abs(measured_lux - angle.target_lux) / angle.target_lux)
+        <= settings.LUX_TOLERANCE_RATIO
+        if angle.target_lux > 0
+        else True
+    )
+    is_telemetry_valid = distance_ok and lux_ok
     resolved_timestamp = timestamp or timezone.now()
 
     defaults = {
@@ -67,7 +76,7 @@ def record_photo(
         "source_device": source_device,
         "measured_distance_cm": measured_distance_cm,
         "measured_lux": measured_lux,
-        "is_geometry_valid": is_geometry_valid,
+        "is_telemetry_valid": is_telemetry_valid,
         "timestamp": resolved_timestamp,
     }
     create_defaults = dict(defaults)

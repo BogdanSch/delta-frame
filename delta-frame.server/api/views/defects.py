@@ -8,10 +8,18 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from api.dtos.common import ProblemDetailDTO
-from api.dtos.defects import ApproveDefectRequestDTO, CreateDefectRequestDTO, DefectAnalysisResponseDTO, UpdateDefectRequestDTO
+from api.dtos.defects import (
+    ApproveDefectRequestDTO,
+    ComputeDiffResponseDTO,
+    CreateDefectRequestDTO,
+    DefectAnalysisResponseDTO,
+    GenerateDraftResponseDTO,
+    UpdateDefectRequestDTO,
+)
 from api.models import DefectAnalysis
 from api.permissions import IsAdmin, IsInspector, IsReadOnly
 from api.services import defects as defect_service
+from api.services import llm
 
 def get_defect(defect_id: UUID) -> DefectAnalysis:
     try:
@@ -152,3 +160,42 @@ class DefectApproveView(APIView):
             DefectAnalysisResponseDTO(approved).data,
             status=status.HTTP_200_OK,
         )
+
+class DefectComputeDiffView(APIView):
+    permission_classes = [IsAuthenticated, IsInspector | IsAdmin]
+
+    @extend_schema(
+        tags=["Defects"],
+        request=None,
+        responses={
+            200: ComputeDiffResponseDTO,
+            400: ProblemDetailDTO,
+            401: ProblemDetailDTO,
+            403: ProblemDetailDTO,
+            404: ProblemDetailDTO,
+        },
+    )
+    def post(self, request, defect_id: UUID):
+        defect = get_defect(defect_id)
+        result = defect_service.compute_difference_index(defect)
+        return Response(ComputeDiffResponseDTO(result).data, status=status.HTTP_200_OK)
+
+class DefectGenerateDraftView(APIView):
+    permission_classes = [IsAuthenticated, IsInspector | IsAdmin]
+
+    @extend_schema(
+        tags=["Defects"],
+        request=None,
+        responses={
+            200: GenerateDraftResponseDTO,
+            400: ProblemDetailDTO,
+            401: ProblemDetailDTO,
+            403: ProblemDetailDTO,
+            404: ProblemDetailDTO,
+            502: ProblemDetailDTO,
+        },
+    )
+    def post(self, request, defect_id: UUID):
+        defect = get_defect(defect_id)
+        result = llm.generate_neutral_draft(defect)
+        return Response(GenerateDraftResponseDTO(result).data, status=status.HTTP_200_OK)

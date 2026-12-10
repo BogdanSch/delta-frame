@@ -1,6 +1,7 @@
 from uuid import UUID
 
-from django.http import Http404
+from django.http import Http404, HttpResponse
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -19,6 +20,7 @@ from api.dtos.tools import (
 from api.models import CameraAngle, Tool
 from api.permissions import IsAdmin, IsInspector, IsReadOnly
 from api.services import camera_angles as angle_service
+from api.services import qr as qr_service
 from api.services import tools as tool_service
 
 class ToolListCreateView(APIView):
@@ -136,6 +138,29 @@ class ToolDetailView(APIView):
         tool = self._get_tool(tool_id)
         tool_service.delete_tool(tool)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+class ToolQrImageView(APIView):
+    permission_classes = [IsAuthenticated, IsInspector | IsAdmin]
+
+    @extend_schema(
+        tags=["Tools"],
+        responses={
+            (200, "image/png"): OpenApiTypes.BINARY,
+            401: ProblemDetailDTO,
+            403: ProblemDetailDTO,
+            404: ProblemDetailDTO,
+        },
+    )
+    def get(self, request, tool_id: UUID):
+        try:
+            tool = tool_service.get_tool_by_id(tool_id)
+        except Tool.DoesNotExist as exc:
+            raise Http404("Tool not found.") from exc
+
+        png_bytes = qr_service.render_tool_qr_image(tool)
+        response = HttpResponse(png_bytes, content_type="image/png")
+        response["Content-Disposition"] = f'inline; filename="{tool.qr_code}.png"'
+        return response
 
 class CameraAngleListCreateView(APIView):
     permission_classes = [IsAuthenticated, IsInspector | IsAdmin | IsReadOnly]

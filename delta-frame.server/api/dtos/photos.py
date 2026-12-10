@@ -19,7 +19,7 @@ class PhotoResponseDTO(serializers.Serializer):
     source_device = serializers.CharField()
     measured_distance_cm = serializers.FloatField()
     measured_lux = serializers.IntegerField()
-    is_geometry_valid = serializers.BooleanField()
+    is_telemetry_valid = serializers.BooleanField()
     timestamp = serializers.DateTimeField()
 
     def get_image_url(self, obj) -> str:

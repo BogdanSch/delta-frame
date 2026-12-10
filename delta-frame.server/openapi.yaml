@@ -5,6 +5,293 @@ info:
   description: REST API for DeltaFrame tool issuance, return inspection, photo ingestion,
     and defect analysis.
 paths:
+  /api/v1/admin/reports/inspections/:
+    get:
+      operationId: v1_admin_reports_inspections_retrieve
+      parameters:
+      - in: query
+        name: conclusion
+        schema:
+          type: string
+          enum:
+          - CLEAN
+          - DAMAGED
+          - MINOR_WEAR
+          - UNVERIFIED
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: export
+        schema:
+          type: string
+          enum:
+          - csv
+          - json
+      - in: query
+        name: tool_id
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - Admin Ops
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InspectionReportResponseDTO'
+            text/csv:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+  /api/v1/admin/system-health/:
+    get:
+      operationId: v1_admin_system_health_retrieve
+      parameters:
+      - in: query
+        name: purge_expired_tokens
+        schema:
+          type: boolean
+      tags:
+      - Admin Ops
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemHealthResponseDTO'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+  /api/v1/admin/tools/{tool_id}/resolve-maintenance/:
+    post:
+      operationId: v1_admin_tools_resolve_maintenance_create
+      parameters:
+      - in: path
+        name: tool_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Admin Ops
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolveMaintenanceRequestDTORequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ResolveMaintenanceRequestDTORequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ResolveMaintenanceRequestDTORequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolDetailResponseDTO'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+  /api/v1/analytics/dashboard/:
+    get:
+      operationId: v1_analytics_dashboard_retrieve
+      tags:
+      - Analytics
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardAnalyticsResponseDTO'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+  /api/v1/auth/login/:
+    post:
+      operationId: v1_auth_login_create
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequestDTORequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginRequestDTORequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoginRequestDTORequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponseDTO'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+  /api/v1/auth/logout/:
+    post:
+      operationId: v1_auth_logout_create
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequestDTORequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LogoutRequestDTORequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LogoutRequestDTORequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+  /api/v1/auth/register/:
+    post:
+      operationId: v1_auth_register_create
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterWorkerRequestDTORequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegisterWorkerRequestDTORequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegisterWorkerRequestDTORequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponseDTO'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
   /api/v1/auth/token/:
     post:
       operationId: v1_auth_token_create
@@ -35,29 +322,41 @@ paths:
   /api/v1/auth/token/refresh/:
     post:
       operationId: v1_auth_token_refresh_create
-      description: |-
-        Takes a refresh type JSON web token and returns an access type JSON web
-        token if the refresh token is valid.
       tags:
-      - v1
+      - Auth
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/TokenRefreshRequest'
+              $ref: '#/components/schemas/TokenRefreshRequestDTORequest'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/TokenRefreshRequest'
+              $ref: '#/components/schemas/TokenRefreshRequestDTORequest'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/TokenRefreshRequest'
+              $ref: '#/components/schemas/TokenRefreshRequestDTORequest'
         required: true
+      security:
+      - jwtAuth: []
+      - {}
       responses:
         '200':
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TokenRefresh'
+                $ref: '#/components/schemas/TokenRefreshResponseDTO'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
           description: ''
   /api/v1/camera-angles/:
     get:
@@ -298,6 +597,43 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetailDTO'
           description: ''
+    post:
+      operationId: v1_defects_create
+      tags:
+      - Defects
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDefectRequestDTORequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CreateDefectRequestDTORequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CreateDefectRequestDTORequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DefectAnalysisResponseDTO'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
   /api/v1/defects/{defect_id}/:
     get:
       operationId: v1_defects_retrieve
@@ -477,6 +813,102 @@ paths:
                 $ref: '#/components/schemas/ProblemDetailDTO'
           description: ''
         '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+  /api/v1/defects/{defect_id}/compute-diff/:
+    post:
+      operationId: v1_defects_compute_diff_create
+      parameters:
+      - in: path
+        name: defect_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Defects
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeDiffResponseDTO'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+  /api/v1/defects/{defect_id}/generate-draft/:
+    post:
+      operationId: v1_defects_generate_draft_create
+      parameters:
+      - in: path
+        name: defect_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Defects
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenerateDraftResponseDTO'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '502':
           content:
             application/json:
               schema:
@@ -859,6 +1291,51 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetailDTO'
           description: ''
+  /api/v1/sessions/{session_id}/analyze/:
+    post:
+      operationId: v1_sessions_analyze_create
+      parameters:
+      - in: path
+        name: session_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Sessions
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionAnalyzeResponseDTO'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
   /api/v1/sessions/{session_id}/complete/:
     post:
       operationId: v1_sessions_complete_create
@@ -882,7 +1359,6 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/CompleteSessionRequestDTORequest'
-        required: true
       security:
       - jwtAuth: []
       responses:
@@ -891,6 +1367,50 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SessionDetailResponseDTO'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+  /api/v1/sessions/batch-sync/:
+    post:
+      operationId: v1_sessions_batch_sync_create
+      tags:
+      - Sessions
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BatchSyncMultipartRequestDTORequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchSyncResponseDTO'
           description: ''
         '400':
           content:
@@ -961,6 +1481,44 @@ paths:
                 $ref: '#/components/schemas/ProblemDetailDTO'
           description: ''
         '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+  /api/v1/sync/status/:
+    get:
+      operationId: v1_sync_status_retrieve
+      parameters:
+      - in: query
+        name: station_id
+        schema:
+          type: integer
+        description: Optional station user ID; defaults to the authenticated user.
+      tags:
+      - Sync
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncStatusResponseDTO'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '401':
           content:
             application/json:
               schema:
@@ -1155,6 +1713,46 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetailDTO'
+          description: ''
+  /api/v1/tools/{tool_id}/qr-image/:
+    get:
+      operationId: v1_tools_qr_image_retrieve
+      parameters:
+      - in: path
+        name: tool_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Tools
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
           description: ''
         '401':
           content:
@@ -1437,6 +2035,28 @@ paths:
           description: ''
 components:
   schemas:
+    BatchSyncMultipartRequestDTORequest:
+      type: object
+      properties:
+        manifest:
+          type: string
+          minLength: 1
+          description: JSON-encoded BatchSyncManifestDTO payload.
+      required:
+      - manifest
+    BatchSyncResponseDTO:
+      type: object
+      properties:
+        session:
+          $ref: '#/components/schemas/SessionDetailResponseDTO'
+        synced_photos_count:
+          type: integer
+        created_defects_count:
+          type: integer
+      required:
+      - created_defects_count
+      - session
+      - synced_photos_count
     CameraAngleResponseDTO:
       type: object
       properties:
@@ -1466,9 +2086,28 @@ components:
       type: object
       properties:
         conclusion:
-          $ref: '#/components/schemas/ConclusionEnum'
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/ConclusionEnum'
+          - $ref: '#/components/schemas/NullEnum'
+    ComputeDiffResponseDTO:
+      type: object
+      properties:
+        defect_id:
+          type: string
+          format: uuid
+        difference_index:
+          type: number
+          format: double
+        bounding_boxes:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
       required:
-      - conclusion
+      - bounding_boxes
+      - defect_id
+      - difference_index
     ConclusionEnum:
       enum:
       - CLEAN
@@ -1508,6 +2147,40 @@ components:
       - target_distance_cm
       - target_lux
       - tool_id
+    CreateDefectRequestDTORequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+          format: uuid
+        angle_id:
+          type: integer
+          minimum: 1
+        before_photo_id:
+          type: string
+          format: uuid
+        after_photo_id:
+          type: string
+          format: uuid
+        difference_index:
+          type: number
+          format: double
+          maximum: 1.0
+          minimum: 0.0
+          default: 0.0
+        description:
+          type: string
+          default: ''
+        bounding_boxes:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+      required:
+      - after_photo_id
+      - angle_id
+      - before_photo_id
+      - session_id
     CreateSessionRequestDTORequest:
       type: object
       properties:
@@ -1567,6 +2240,30 @@ components:
       required:
       - password
       - username
+    DashboardAnalyticsResponseDTO:
+      type: object
+      properties:
+        tools_by_status:
+          type: object
+          additionalProperties:
+            type: integer
+        unapproved_defects_count:
+          type: integer
+        damaged_return_rate:
+          type: number
+          format: double
+        mean_approved_difference_index:
+          type: number
+          format: double
+        first_pass_telemetry_rate:
+          type: number
+          format: double
+      required:
+      - damaged_return_rate
+      - first_pass_telemetry_rate
+      - mean_approved_difference_index
+      - tools_by_status
+      - unapproved_defects_count
     DefectAnalysisResponseDTO:
       type: object
       properties:
@@ -1614,6 +2311,129 @@ components:
       - id
       - is_approved_by_human
       - session_id
+    GenerateDraftResponseDTO:
+      type: object
+      properties:
+        defect_id:
+          type: string
+          format: uuid
+        description:
+          type: string
+        is_approved_by_human:
+          type: boolean
+      required:
+      - defect_id
+      - description
+      - is_approved_by_human
+    InspectionReportResponseDTO:
+      type: object
+      properties:
+        count:
+          type: integer
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/InspectionReportRowDTO'
+      required:
+      - count
+      - results
+    InspectionReportRowDTO:
+      type: object
+      properties:
+        session_id:
+          type: string
+          format: uuid
+        tool_id:
+          type: string
+          format: uuid
+        tool_qr_code:
+          type: string
+        tool_name:
+          type: string
+        inspector_username:
+          type: string
+        worker_username:
+          type: string
+        session_type:
+          type: string
+        status:
+          type: string
+        conclusion:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        valid_telemetry_photos:
+          type: integer
+        total_photos:
+          type: integer
+        approved_defects_count:
+          type: integer
+      required:
+      - approved_defects_count
+      - conclusion
+      - created_at
+      - inspector_username
+      - session_id
+      - session_type
+      - status
+      - tool_id
+      - tool_name
+      - tool_qr_code
+      - total_photos
+      - valid_telemetry_photos
+      - worker_username
+    LoginRequestDTORequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 150
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - password
+      - username
+    LoginResponseDTO:
+      type: object
+      properties:
+        access:
+          type: string
+        refresh:
+          type: string
+        user:
+          $ref: '#/components/schemas/LoginUserDTO'
+      required:
+      - access
+      - refresh
+      - user
+    LoginUserDTO:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        role:
+          type: string
+      required:
+      - id
+      - role
+      - username
+    LogoutRequestDTORequest:
+      type: object
+      properties:
+        refresh:
+          type: string
+          minLength: 1
+      required:
+      - refresh
+    NullEnum:
+      enum:
+      - null
     PatchedApproveDefectRequestDTORequest:
       type: object
       properties:
@@ -1722,7 +2542,7 @@ components:
           format: double
         measured_lux:
           type: integer
-        is_geometry_valid:
+        is_telemetry_valid:
           type: boolean
         timestamp:
           type: string
@@ -1732,7 +2552,7 @@ components:
       - angle_name
       - id
       - image_url
-      - is_geometry_valid
+      - is_telemetry_valid
       - measured_distance_cm
       - measured_lux
       - session_id
@@ -1757,6 +2577,41 @@ components:
       - detail
       - status
       - title
+    RegisterWorkerRequestDTORequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 150
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+        email:
+          oneOf:
+          - type: string
+            format: email
+          - type: string
+            maxLength: 0
+        first_name:
+          type: string
+          maxLength: 150
+        last_name:
+          type: string
+          maxLength: 150
+      required:
+      - email
+      - first_name
+      - last_name
+      - password
+      - username
+    ResolveMaintenanceRequestDTORequest:
+      type: object
+      properties:
+        notes:
+          type: string
+          default: ''
     RoleEnum:
       enum:
       - ADMIN
@@ -1767,6 +2622,25 @@ components:
         * `ADMIN` - ADMIN
         * `INSPECTOR` - INSPECTOR
         * `WORKER` - WORKER
+    SessionAnalyzeResponseDTO:
+      type: object
+      properties:
+        session_id:
+          type: string
+          format: uuid
+        analyzed_count:
+          type: integer
+        skipped_count:
+          type: integer
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComputeDiffResponseDTO'
+      required:
+      - analyzed_count
+      - results
+      - session_id
+      - skipped_count
     SessionDetailResponseDTO:
       type: object
       properties:
@@ -1895,6 +2769,55 @@ components:
       - id
       - session_type
       - tool_id
+    SyncStatusResponseDTO:
+      type: object
+      properties:
+        station_id:
+          type: integer
+        station_username:
+          type: string
+        server_time:
+          type: string
+          format: date-time
+        overdue_threshold_hours:
+          type: integer
+        last_synced_at:
+          type: string
+          format: date-time
+          nullable: true
+        is_overdue:
+          type: boolean
+      required:
+      - is_overdue
+      - last_synced_at
+      - overdue_threshold_hours
+      - server_time
+      - station_id
+      - station_username
+    SystemHealthResponseDTO:
+      type: object
+      properties:
+        database_connected:
+          type: boolean
+        media_file_count:
+          type: integer
+        media_storage_mb:
+          type: number
+          format: double
+        expired_tokens_count:
+          type: integer
+        purged_tokens_count:
+          type: integer
+        checked_at:
+          type: string
+          format: date-time
+      required:
+      - checked_at
+      - database_connected
+      - expired_tokens_count
+      - media_file_count
+      - media_storage_mb
+      - purged_tokens_count
     TokenObtainPair:
       type: object
       properties:
@@ -1921,23 +2844,23 @@ components:
       required:
       - password
       - username
-    TokenRefresh:
-      type: object
-      properties:
-        access:
-          type: string
-          readOnly: true
-      required:
-      - access
-    TokenRefreshRequest:
+    TokenRefreshRequestDTORequest:
       type: object
       properties:
         refresh:
           type: string
-          writeOnly: true
           minLength: 1
       required:
       - refresh
+    TokenRefreshResponseDTO:
+      type: object
+      properties:
+        access:
+          type: string
+        refresh:
+          type: string
+      required:
+      - access
     ToolDetailResponseDTO:
       type: object
       properties:
@@ -2046,3 +2969,9 @@ tags:
   description: Multipart photo ingestion
 - name: Defects
   description: Before/after defect analysis and approval
+- name: Sync
+  description: Server and client synchronization health
+- name: Analytics
+  description: Dashboard summary metrics
+- name: Admin Ops
+  description: Administrative maintenance, reporting, and diagnostics

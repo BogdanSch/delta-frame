@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
+import os
 from datetime import timedelta
 from pathlib import Path
 
@@ -114,8 +115,22 @@ SPECTACULAR_SETTINGS = {
         {'name': 'Defects', 'description': 'Before/after defect analysis and approval'},
         {'name': 'Sync', 'description': 'Server and client synchronization health'},
         {'name': 'Analytics', 'description': 'Dashboard summary metrics'},
+        {'name': 'Admin Ops', 'description': 'Administrative maintenance, reporting, and diagnostics'},
     ],
 }
+
+LUX_TOLERANCE_RATIO = 0.25
+CV_MIN_CONTOUR_AREA_RATIO = 0.002
+CV_DIFF_FLOOR_THRESHOLD = 45
+SYNC_OVERDUE_THRESHOLD_HOURS = 8
+
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+GEMINI_VISION_MODEL = os.environ.get("GEMINI_VISION_MODEL", "gemini-2.5-flash")
+VISION_LLM_MOCK_MODE = os.environ.get("VISION_LLM_MOCK_MODE", "False").lower() in (
+    "true",
+    "1",
+    "yes",
+)
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 

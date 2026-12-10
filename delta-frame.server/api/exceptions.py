@@ -26,12 +26,10 @@ def problem_detail_response(status_code: int, detail: str, code: str) -> Respons
         status=status_code,
     )
 
-class NotImplementedAPIError(APIException):
-    status_code = status.HTTP_501_NOT_IMPLEMENTED
-    default_detail = (
-        "This endpoint is a placeholder and will be implemented in a subsequent milestone."
-    )
-    default_code = "not_implemented"
+class VisionLLMUnavailableError(APIException):
+    status_code = status.HTTP_502_BAD_GATEWAY
+    default_detail = "Vision LLM service is temporarily unavailable."
+    default_code = "vision_llm_unavailable"
 
 def problem_detail_exception_handler(exc, context):
     """Normalize DRF and Django ValidationError exceptions into Problem Detail payloads."""

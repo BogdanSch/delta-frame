@@ -29,7 +29,9 @@ class UpdateSessionRequestDTO(serializers.Serializer):
 
 class CompleteSessionRequestDTO(serializers.Serializer):
     conclusion = serializers.ChoiceField(
-        choices=[c[0] for c in InspectionSession.CONCLUSION_CHOICES]
+        choices=[c[0] for c in InspectionSession.CONCLUSION_CHOICES],
+        required=False,
+        allow_null=True,
     )
 
 class SessionSummaryResponseDTO(serializers.Serializer):

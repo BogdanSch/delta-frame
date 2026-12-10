@@ -5,7 +5,8 @@ from drf_spectacular.views import (
     SpectacularSwaggerView,
 )
 from rest_framework_simplejwt.views import TokenObtainPairView
-from api.views import auth, defects, photos, placeholders, sessions, tools, users
+
+from api.views import admin_ops, auth, defects, photos, sessions, sync, tools, users
 
 urlpatterns = [
     path("api/v1/auth/register/", auth.RegisterView.as_view(), name="auth-register"),
@@ -47,6 +48,11 @@ urlpatterns = [
         name="tool-detail",
     ),
     path(
+        "api/v1/tools/<uuid:tool_id>/qr-image/",
+        tools.ToolQrImageView.as_view(),
+        name="tool-qr-image",
+    ),
+    path(
         "api/v1/camera-angles/",
         tools.CameraAngleListCreateView.as_view(),
         name="angle-list",
@@ -68,12 +74,12 @@ urlpatterns = [
     ),
     path(
         "api/v1/sessions/batch-sync/",
-        placeholders.BatchSyncView.as_view(),
+        sync.BatchSyncView.as_view(),
         name="session-batch-sync",
     ),
     path(
         "api/v1/sessions/<uuid:session_id>/analyze/",
-        placeholders.AnalyzeSessionView.as_view(),
+        sessions.SessionAnalyzeView.as_view(),
         name="session-analyze",
     ),
     path(
@@ -109,27 +115,37 @@ urlpatterns = [
     ),
     path(
         "api/v1/defects/<uuid:defect_id>/compute-diff/",
-        placeholders.ComputeDiffView.as_view(),
+        defects.DefectComputeDiffView.as_view(),
         name="defect-compute-diff",
     ),
     path(
         "api/v1/defects/<uuid:defect_id>/generate-draft/",
-        placeholders.GenerateDraftView.as_view(),
+        defects.DefectGenerateDraftView.as_view(),
         name="defect-generate-draft",
     ),
     path(
         "api/v1/sync/status/",
-        placeholders.SyncStatusView.as_view(),
+        sync.SyncStatusView.as_view(),
         name="sync-status",
     ),
     path(
-        "api/v1/tools/<uuid:tool_id>/qr-image/",
-        placeholders.QrImageView.as_view(),
-        name="tool-qr-image",
+        "api/v1/analytics/dashboard/",
+        admin_ops.AnalyticsDashboardView.as_view(),
+        name="analytics-dashboard",
     ),
     path(
-        "api/v1/analytics/dashboard/",
-        placeholders.DashboardAnalyticsView.as_view(),
-        name="analytics-dashboard",
+        "api/v1/admin/tools/<uuid:tool_id>/resolve-maintenance/",
+        admin_ops.AdminResolveMaintenanceView.as_view(),
+        name="admin-resolve-maintenance",
+    ),
+    path(
+        "api/v1/admin/reports/inspections/",
+        admin_ops.AdminInspectionReportView.as_view(),
+        name="admin-inspection-report",
+    ),
+    path(
+        "api/v1/admin/system-health/",
+        admin_ops.AdminSystemHealthView.as_view(),
+        name="admin-system-health",
     ),
 ]

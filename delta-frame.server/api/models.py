@@ -91,7 +91,7 @@ class PhotoRecord(models.Model):
     source_device = models.CharField(max_length=20, choices=SOURCE_CHOICES)
     measured_distance_cm = models.FloatField(validators=[MinValueValidator(0.0)])
     measured_lux = models.IntegerField(validators=[MinValueValidator(0)])
-    is_geometry_valid = models.BooleanField()
+    is_telemetry_valid = models.BooleanField()
     timestamp = models.DateTimeField()
 
     class Meta:

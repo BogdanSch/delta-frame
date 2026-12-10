@@ -6,7 +6,6 @@ from django.db import transaction
 from django.db.models import QuerySet
 from django.utils import timezone
 
-from api.exceptions import NotImplementedAPIError
 from api.models import InspectionSession, Tool, User
 
 ALLOWED_UPDATE_FIELDS: set[str] = {"worker", "conclusion"}
@@ -37,6 +36,7 @@ def list_sessions(
 
     return queryset
 
+
 def get_session_by_id(session_id: UUID) -> InspectionSession:
     """Load an inspection session with related entities, photos, and defect analyses."""
     return (
@@ -48,11 +48,6 @@ def get_session_by_id(session_id: UUID) -> InspectionSession:
         )
         .get(pk=session_id)
     )
-
-
-def batch_sync_session(payload: dict) -> None:
-    """Placeholder for the future atomic batch session and photo ingestion."""
-    raise NotImplementedAPIError(code="batch_sync_not_implemented")
 
 
 @transaction.atomic
@@ -130,23 +125,54 @@ def update_session(session: InspectionSession, **fields) -> InspectionSession:
 def complete_session(
     session: InspectionSession,
     *,
-    conclusion: str,
+    conclusion: str | None = None,
 ) -> InspectionSession:
-    """Complete a session and atomically transition the associated tool's status."""
+    """Complete a session after verifying custody, photo evidence, and defect approval guards."""
+    if session.status == "COMPLETED":
+        raise ValidationError(
+            "Session is already completed.",
+            code="session_already_completed",
+        )
+    if session.worker_id is None:
+        raise ValidationError(
+            "A worker must be assigned before completing an inspection session.",
+            code="worker_required",
+        )
+    if not session.photos.exists():
+        raise ValidationError(
+            "At least one photo must be recorded before completing an inspection session.",
+            code="no_photos_recorded",
+        )
+
+    if session.session_type == "ISSUANCE":
+        resolved_conclusion = conclusion or "CLEAN"
+        next_tool_status = "IN_USE"
+    elif session.session_type == "RETURN":
+        if not conclusion:
+            raise ValidationError(
+                "Conclusion is required to complete a RETURN session.",
+                code="conclusion_required",
+            )
+        if session.defect_analyses.filter(is_approved_by_human=False).exists():
+            raise ValidationError(
+                "All defect analyses must be approved by a human inspector before completing a RETURN session.",
+                code="unapproved_defects",
+            )
+        resolved_conclusion = conclusion
+        next_tool_status = "MAINTENANCE" if conclusion == "DAMAGED" else "AVAILABLE"
+    else:
+        raise ValidationError(
+            f"Unsupported session type '{session.session_type}'.",
+            code="invalid_session_type",
+        )
+
     tool = Tool.objects.select_for_update().get(id=session.tool_id)
 
     session.status = "COMPLETED"
-    session.conclusion = conclusion
+    session.conclusion = resolved_conclusion
     session.save(update_fields=["status", "conclusion"])
 
-    if session.session_type == "ISSUANCE":
-        tool.status = "IN_USE"
-    elif session.session_type == "RETURN":
-        if conclusion == "DAMAGED":
-            tool.status = "MAINTENANCE"
-        elif conclusion in ("CLEAN", "MINOR_WEAR"):
-            tool.status = "AVAILABLE"
-
+    tool.status = next_tool_status
     tool.save(update_fields=["status"])
     return session
 
