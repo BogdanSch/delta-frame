@@ -824,11 +824,14 @@ class Labwork3FeatureTests(TestCase):
         self.client.force_authenticate(self.admin)
         resolve_resp = self.client.post(
             f"/api/v1/admin/tools/{self.tool.id}/resolve-maintenance/",
-            {},
+            {"notes": "Replaced damaged guard"},
             format="json",
         )
         self.assertEqual(resolve_resp.status_code, 200)
         self.assertEqual(resolve_resp.data["status"], "AVAILABLE")
+        self.assertEqual(resolve_resp.data["notes"], "Replaced damaged guard")
+        self.tool.refresh_from_db()
+        self.assertEqual(self.tool.notes, "Replaced damaged guard")
 
         csv_resp = self.client.get("/api/v1/admin/reports/inspections/?export=csv")
         self.assertEqual(csv_resp.status_code, 200)

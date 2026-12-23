@@ -4,7 +4,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import ProtectedError, QuerySet
 from api.models import Tool
 
-ALLOWED_UPDATE_FIELDS = {"name", "description", "status"}
+ALLOWED_UPDATE_FIELDS = {"name", "description", "notes", "status"}
 
 def list_tools(*, status: str | None = None) -> QuerySet[Tool]:
     """List tools with prefetched camera angles, optionally filtered by status."""
@@ -22,9 +22,13 @@ def get_tool_by_qr(qr_code: str) -> Tool:
     normalized_qr = qr_code.strip().upper()
     return Tool.objects.prefetch_related("camera_angles").get(qr_code=normalized_qr)
 
-def create_tool(*, name: str, description: str = "") -> Tool:
+def create_tool(*, name: str, description: str = "", notes: str = "") -> Tool:
     """Create a tool with a stripped name; QR code is generated on save."""
-    return Tool.objects.create(name=name.strip(), description=description)
+    return Tool.objects.create(
+        name=name.strip(),
+        description=description,
+        notes=notes,
+    )
 
 def update_tool(tool: Tool, **fields) -> Tool:
     """Update mutable tool fields while ignoring any attempt to mutate qr_code."""

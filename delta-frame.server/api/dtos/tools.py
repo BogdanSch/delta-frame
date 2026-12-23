@@ -4,10 +4,12 @@ from api.models import Tool
 class CreateToolRequestDTO(serializers.Serializer):
     name = serializers.CharField(max_length=255)
     description = serializers.CharField(required=False, allow_blank=True, default="")
+    notes = serializers.CharField(required=False, allow_blank=True, default="")
 
 class UpdateToolRequestDTO(serializers.Serializer):
     name = serializers.CharField(max_length=255, required=False)
     description = serializers.CharField(required=False, allow_blank=True)
+    notes = serializers.CharField(required=False, allow_blank=True)
     status = serializers.ChoiceField(
         choices=[c[0] for c in Tool.STATUS_CHOICES],
         required=False,
@@ -41,6 +43,7 @@ class ToolDetailResponseDTO(serializers.Serializer):
     qr_code = serializers.CharField()
     name = serializers.CharField()
     description = serializers.CharField()
+    notes = serializers.CharField()
     status = serializers.CharField()
     created_at = serializers.DateTimeField()
     camera_angles = CameraAngleResponseDTO(many=True)

@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 import os
 from datetime import timedelta
 from pathlib import Path
+from decouple import config
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -93,7 +94,7 @@ REST_FRAMEWORK = {
 }
 
 SIMPLE_JWT = {
-    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=30),
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
     'ROTATE_REFRESH_TOKENS': True,
     'BLACKLIST_AFTER_ROTATION': True,
@@ -124,13 +125,9 @@ CV_MIN_CONTOUR_AREA_RATIO = 0.002
 CV_DIFF_FLOOR_THRESHOLD = 45
 SYNC_OVERDUE_THRESHOLD_HOURS = 8
 
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
-GEMINI_VISION_MODEL = os.environ.get("GEMINI_VISION_MODEL", "gemini-2.5-flash")
-VISION_LLM_MOCK_MODE = os.environ.get("VISION_LLM_MOCK_MODE", "False").lower() in (
-    "true",
-    "1",
-    "yes",
-)
+GEMINI_API_KEY = config("GEMINI_API_KEY", default="")
+GEMINI_VISION_MODEL = config("GEMINI_VISION_MODEL", default="gemini-2.5-flash")
+VISION_LLM_MOCK_MODE = config("VISION_LLM_MOCK_MODE", default=False, cast=bool)
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 

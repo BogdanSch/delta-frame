@@ -86,7 +86,10 @@ class AdminResolveMaintenanceView(APIView):
         except Tool.DoesNotExist as exc:
             raise Http404("Tool not found.") from exc
 
-        updated_tool = admin_ops.resolve_tool_maintenance(tool)
+        updated_tool = admin_ops.resolve_tool_maintenance(
+            tool,
+            notes=dto.validated_data.get("notes", ""),
+        )
         return Response(
             ToolDetailResponseDTO(updated_tool).data,
             status=status.HTTP_200_OK,

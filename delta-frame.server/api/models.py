@@ -25,6 +25,7 @@ class Tool(models.Model):
     qr_code = models.CharField(max_length=100, unique=True, db_index=True, null=False, blank=True, editable=False)
     name = models.CharField(max_length=255, null=False)
     description = models.TextField(blank=True)
+    notes = models.TextField(blank=True, default="")
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='AVAILABLE')
     created_at = models.DateTimeField(auto_now_add=True)
 

@@ -14,7 +14,7 @@ from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
 from api.models import InspectionSession, Tool
 from api.services import tools as tool_service
 
-def resolve_tool_maintenance(tool: Tool) -> Tool:
+def resolve_tool_maintenance(tool: Tool, *, notes: str = "") -> Tool:
     """Return a MAINTENANCE tool to AVAILABLE once camera angles are verified."""
     if tool.status != "MAINTENANCE":
         raise ValidationError(
@@ -28,7 +28,11 @@ def resolve_tool_maintenance(tool: Tool) -> Tool:
         )
 
     tool.status = "AVAILABLE"
-    tool.save(update_fields=["status"])
+    update_fields = ["status"]
+    if notes:
+        tool.notes = notes
+        update_fields.append("notes")
+    tool.save(update_fields=update_fields)
     return tool_service.get_tool_by_id(tool.id)
 
 def get_inspection_report(

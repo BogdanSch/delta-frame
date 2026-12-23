@@ -63,7 +63,7 @@ def generate_neutral_draft(analysis: DefectAnalysis) -> dict:
             code="defect_already_approved",
         )
 
-    if settings.VISION_LLM_MOCK_MODE or not settings.GEMINI_API_KEY:
+    if settings.VISION_LLM_MOCK_MODE or len(settings.GEMINI_API_KEY) == 0:
         telemetry_valid = (
             analysis.before_photo.is_telemetry_valid
             and analysis.after_photo.is_telemetry_valid

@@ -2205,6 +2205,9 @@ components:
         description:
           type: string
           default: ''
+        notes:
+          type: string
+          default: ''
       required:
       - name
     CreateUserRequestDTORequest:
@@ -2493,6 +2496,8 @@ components:
           minLength: 1
           maxLength: 255
         description:
+          type: string
+        notes:
           type: string
         status:
           $ref: '#/components/schemas/StatusEnum'
@@ -2873,6 +2878,8 @@ components:
           type: string
         description:
           type: string
+        notes:
+          type: string
         status:
           type: string
         created_at:
@@ -2888,6 +2895,7 @@ components:
       - description
       - id
       - name
+      - notes
       - qr_code
       - status
     UploadPhotoRequestDTORequest:
