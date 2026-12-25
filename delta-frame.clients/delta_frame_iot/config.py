@@ -16,7 +16,7 @@ ALLOWED_HARDWARE_MODES = {"mock", "real"}
 class StationConfig:
     station_id: str = "rpi-station-01"
     api_base_url: str = "http://127.0.0.1:8000"
-    hardware_mode: str = "mock"  # "mock" або "real"
+    hardware_mode: str = "real"
 
     # Апаратні параметри I2C (Raspberry Pi 5)
     i2c_bus: int = 1

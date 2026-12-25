@@ -1,2 +1,9 @@
 .vscode
 console-scripts
+.env
+~.env.example
+iot_data
+/deltaframe-env
+__pycache__
+*.pyc
+*.pyo
