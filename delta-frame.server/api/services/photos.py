@@ -83,12 +83,25 @@ def record_photo(
     if photo_id is not None:
         create_defaults["id"] = photo_id
 
+    existing = (
+        PhotoRecord.objects.filter(session=session, angle=angle)
+        .only("id", "image_file")
+        .first()
+    )
+    old_storage = (
+        existing.image_file.storage if existing and existing.image_file else None
+    )
+    old_name = existing.image_file.name if existing and existing.image_file else ""
+
     photo, _ = PhotoRecord.objects.update_or_create(
         session=session,
         angle=angle,
         defaults=defaults,
         create_defaults=create_defaults,
     )
+
+    if old_name and old_storage is not None and old_name != photo.image_file.name:
+        transaction.on_commit(lambda s=old_storage, n=old_name: s.delete(n))
 
     if session.session_type == "RETURN":
         baseline = get_latest_issuance_photo(

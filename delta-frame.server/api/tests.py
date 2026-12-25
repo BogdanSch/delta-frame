@@ -341,16 +341,23 @@ class SessionPhotoAndDefectServiceTests(TestCase):
         self.assertFalse(bad_lux_photo.is_telemetry_valid)
 
         # Re-upload replaces cleanly without violating unique_session_angle_photo
-        before_photo_2 = photos.record_photo(
-            session=issuance,
-            angle=self.angle,
-            image_file=self._dummy_image("before2.png"),
-            source_device="IOT",
-            measured_distance_cm=25.0,
-            measured_lux=400,
-        )
+        # and schedules deletion of the replaced file on commit
+        replaced_file_name = bad_lux_photo.image_file.name
+        with self.captureOnCommitCallbacks(execute=True):
+            before_photo_2 = photos.record_photo(
+                session=issuance,
+                angle=self.angle,
+                image_file=self._dummy_image("before2.png"),
+                source_device="IOT",
+                measured_distance_cm=25.0,
+                measured_lux=400,
+            )
         self.assertEqual(before_photo_2.id, before_photo.id)
         self.assertTrue(before_photo_2.is_telemetry_valid)
+        self.assertFalse(before_photo_2.image_file.storage.exists(replaced_file_name))
+        self.assertTrue(
+            before_photo_2.image_file.storage.exists(before_photo_2.image_file.name)
+        )
         self.assertEqual(
             list(photos.list_photos_for_session(issuance.id)), [before_photo_2]
         )
