@@ -1,10 +1,12 @@
+import os
+
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from api.models import CameraAngle, Tool, User
 
-ADMIN_EMAIL = "bohdan.dev777@gmail.com"
+ADMIN_EMAIL = os.getenv("DJANGO_SUPERUSER_EMAIL")
 
 SAMPLE_USERS = [
     {
@@ -57,13 +59,7 @@ SAMPLE_TOOLS = [
         "status": "AVAILABLE",
         "angles": [
             {
-                "name": "Front",
-                "target_distance_cm": 30.0,
-                "target_lux": 450,
-                "tolerance_margin_cm": 3.0,
-            },
-            {
-                "name": "Left Side",
+                "name": "Side",
                 "target_distance_cm": 35.0,
                 "target_lux": 420,
                 "tolerance_margin_cm": 3.0,

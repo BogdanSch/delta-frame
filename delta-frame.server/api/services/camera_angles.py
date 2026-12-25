@@ -5,7 +5,7 @@ from django.db.models import ProtectedError, QuerySet
 
 from api.models import CameraAngle, Tool
 
-ALLOWED_UPDATE_FIELDS: str[str] = {
+ALLOWED_UPDATE_FIELDS: set[str] = {
     "name",
     "target_distance_cm",
     "target_lux",
