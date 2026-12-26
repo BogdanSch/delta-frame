@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import asdict, dataclass, fields
+from dataclasses import MISSING, asdict, dataclass, fields
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
+from decouple import config as decouple_config
 
 DEFAULT_CONFIG_PATH = Path("iot_data/config.json")
 DEFAULT_TOKENS_PATH = Path("iot_data/tokens.json")
@@ -14,13 +15,29 @@ ALLOWED_HARDWARE_MODES = {"mock", "real"}
 
 @dataclass
 class StationConfig:
-    station_id: str = "rpi-station-01"
-    api_base_url: str = "http://127.0.0.1:8000"
+    def __init__(self, station_id: str = "", api_base_url: str = "", **kwargs) -> None:
+        for field in fields(self):
+            if field.default is not MISSING:
+                setattr(self, field.name, field.default)
+            elif field.default_factory is not MISSING:
+                setattr(self, field.name, field.default_factory())
+
+        self.station_id = station_id
+        self.api_base_url = api_base_url
+
+        for key, value in kwargs.items():
+            if key not in {field.name for field in fields(self)}:
+                raise TypeError(f"Неочікуваний параметр конфігурації '{key}'.")
+            setattr(self, key, value)
+
+    # Ідентифікація станції та API
+    station_id: str = ""
+    api_base_url: str = ""
     hardware_mode: str = "real"
 
     # Апаратні параметри I2C (Raspberry Pi 5)
     i2c_bus: int = 1
-    vl53l0x_address: int = 0x29
+    vl53l0x_acaptured_photosddress: int = 0x29
     bh1750_address: int = 0x23
 
     # Калібрування датчиків
@@ -104,14 +121,19 @@ def _atomic_write_json(path: Path, payload: dict[str, Any], private: bool = Fals
 
 
 def load_config(path: Path = DEFAULT_CONFIG_PATH) -> StationConfig:
-    if not path.exists():
-        cfg = StationConfig()
+    station_id = decouple_config("STATION_NAME", default="")
+    api_base_url = decouple_config("API_URL", default="")
+    
+    if not path.exists():    
+        cfg = StationConfig(station_id, api_base_url)
         save_config(cfg, path)
         return cfg
 
     raw = json.loads(path.read_text(encoding="utf-8"))
     allowed = {f.name for f in fields(StationConfig)}
     filtered = {k: v for k, v in raw.items() if k in allowed}
+    filtered.setdefault("station_id", station_id)
+    filtered.setdefault("api_base_url", api_base_url)
     cfg = StationConfig(**filtered)
     validate_config(cfg)
     return cfg
