@@ -116,7 +116,10 @@ class StationService:
         simulate_bad_lux: bool = False,
         force_capture: bool = False,
         auto_sync: bool = True,
-        on_before_capture: Callable[[int, str, int, int, float, int], None] | None = None,
+        on_before_capture: (
+            Callable[[StationHardware, int, str, int, int, float, int, float], None]
+            | None
+        ) = None,
     ) -> dict[str, Any]:
         angles = tool.get("camera_angles") or []
         if not angles:
@@ -145,7 +148,16 @@ class StationService:
                     override_image_path=override_img,
                 )
                 if on_before_capture is not None:
-                    on_before_capture(angle_id, angle_name, i, len(angles), target_d, target_l)
+                    on_before_capture(
+                        hw,
+                        angle_id,
+                        angle_name,
+                        i,
+                        len(angles),
+                        target_d,
+                        target_l,
+                        margin,
+                    )
                 raw_d, raw_l = self._collect_raw_burst(hw)
                 d_res = process_distance_burst(
                     raw_d,

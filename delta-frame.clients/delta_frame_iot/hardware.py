@@ -27,6 +27,11 @@ class StationHardware(ABC):
     def capture_image(self, output_path: Path, angle_name: str = "") -> Path:
         raise NotImplementedError
 
+    @abstractmethod
+    def preview_frame(self, angle_name: str = "") -> np.ndarray:
+        """Повернути поточний BGR-кадр у пам’яті для попереднього перегляду."""
+        raise NotImplementedError
+
     def set_mock_context(
         self,
         *,
@@ -91,11 +96,12 @@ class MockHardware(StationHardware):
             return round(base + 320.0, 1)
         return round(max(1.0, base + random.gauss(0.0, max(2.0, base * 0.015))), 1)
 
-    def capture_image(self, output_path: Path, angle_name: str = "") -> Path:
-        output_path.parent.mkdir(parents=True, exist_ok=True)
+    def _render_mock_frame(self, angle_name: str = "") -> np.ndarray:
         if self._override_image_path is not None and self._override_image_path.exists():
-            shutil.copy2(self._override_image_path, output_path)
-            return output_path
+            raw = np.fromfile(str(self._override_image_path), dtype=np.uint8)
+            decoded = cv2.imdecode(raw, cv2.IMREAD_COLOR)
+            if decoded is not None:
+                return decoded
 
         # Генеруємо чіткий синтетичний кадр із контрастними краями (щоб тест різкості проходив)
         img = np.full((self.height, self.width, 3), 148, dtype=np.uint8)
@@ -114,7 +120,18 @@ class MockHardware(StationHardware):
             (40, 60, 50),
             2,
         )
+        return img
 
+    def preview_frame(self, angle_name: str = "") -> np.ndarray:
+        return self._render_mock_frame(angle_name=angle_name)
+
+    def capture_image(self, output_path: Path, angle_name: str = "") -> Path:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        if self._override_image_path is not None and self._override_image_path.exists():
+            shutil.copy2(self._override_image_path, output_path)
+            return output_path
+
+        img = self._render_mock_frame(angle_name=angle_name)
         ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
         if not ok:
             raise RuntimeError("Не вдалося закодувати синтетичний кадр у JPEG.")
@@ -176,6 +193,14 @@ class RaspberryPiHardware(StationHardware):
         raw = list(read_op)
         lux = ((raw[0] << 8) | raw[1]) / 1.2
         return round(lux, 1)
+
+    def preview_frame(self, angle_name: str = "") -> np.ndarray:
+        frame = self._camera.capture_array()
+        if frame.ndim == 3 and frame.shape[2] == 4:
+            return cv2.cvtColor(frame, cv2.COLOR_RGBA2BGR)
+        if frame.ndim == 3 and frame.shape[2] == 3:
+            return cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+        return frame
 
     def capture_image(self, output_path: Path, angle_name: str = "") -> Path:
         output_path.parent.mkdir(parents=True, exist_ok=True)
