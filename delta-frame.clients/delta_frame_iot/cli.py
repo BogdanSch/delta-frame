@@ -9,7 +9,9 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
-from .config import DEFAULT_CONFIG_PATH, DEFAULT_TOKENS_PATH, load_config, save_config, update_config_value
+from .config import DEFAULT_CONFIG_PATH, DEFAULT_TOKENS_PATH, StationConfig, load_config, save_config, update_config_value
+from .hardware import StationHardware
+from .preview import show_capture_preview
 from .service import StationService
 
 
@@ -22,11 +24,35 @@ def _parse_photo_overrides(entries: list[str] | None) -> dict[int, Path]:
         mapping[int(angle_str)] = Path(path_str)
     return mapping
 
-def _on_before_capture(angle_id: int, angle_name: str, idx: int, total: int, target_distance: float, target_lux: int) -> None:
-    input(
-        f"\n[{idx}/{total}] Ракурс #{angle_id} ({angle_name}) | "
-        f"ціль: {target_distance:.2f} см, {target_lux} лк"
-    )
+def _make_before_capture_handler(cfg: StationConfig):
+    def _on_before_capture(
+        hw: StationHardware,
+        angle_id: int,
+        angle_name: str,
+        idx: int,
+        total: int,
+        target_distance: float,
+        target_lux: int,
+        tolerance_margin_cm: float,
+    ) -> None:
+        shown = show_capture_preview(
+            hw,
+            cfg,
+            angle_id=angle_id,
+            angle_name=angle_name,
+            idx=idx,
+            total=total,
+            target_distance_cm=target_distance,
+            target_lux=target_lux,
+            tolerance_margin_cm=tolerance_margin_cm,
+        )
+        if not shown:
+            input(
+                f"\n[{idx}/{total}] Ракурс #{angle_id} ({angle_name}) | "
+                f"ціль: {target_distance:.2f} см, {target_lux} лк"
+            )
+
+    return _on_before_capture
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -130,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
             simulate_bad_lux=args.bad_lux,
             force_capture=args.force,
             auto_sync=not args.offline,
-            on_before_capture=_on_before_capture
+            on_before_capture=_make_before_capture_handler(cfg),
         )
         print(f"\nСесія сформована: {result['session_id']}")
         for rep in result["angles"]:
