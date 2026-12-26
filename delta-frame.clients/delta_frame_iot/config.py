@@ -37,7 +37,7 @@ class StationConfig:
 
     # Апаратні параметри I2C (Raspberry Pi 5)
     i2c_bus: int = 1
-    vl53l0x_acaptured_photosddress: int = 0x29
+    vl53l0x_address: int = 0x29
     bh1750_address: int = 0x23
 
     # Калібрування датчиків
