@@ -4,7 +4,7 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .api import ApiError, DeltaFrameApiClient
 from .config import DEFAULT_CONFIG_PATH, DEFAULT_TOKENS_PATH, StationConfig, save_config
@@ -116,6 +116,7 @@ class StationService:
         simulate_bad_lux: bool = False,
         force_capture: bool = False,
         auto_sync: bool = True,
+        on_before_capture: Callable[[int, str, int, int, float, int], None] | None = None,
     ) -> dict[str, Any]:
         angles = tool.get("camera_angles") or []
         if not angles:
@@ -128,7 +129,7 @@ class StationService:
         angle_reports: list[dict[str, Any]] = []
 
         try:
-            for angle in angles:
+            for i, angle in enumerate(angles, 1):
                 angle_id = int(angle["id"])
                 angle_name = str(angle.get("name", f"angle_{angle_id}"))
                 target_d = float(angle["target_distance_cm"])
@@ -143,7 +144,8 @@ class StationService:
                     simulate_bad_lux=simulate_bad_lux,
                     override_image_path=override_img,
                 )
-
+                if on_before_capture is not None:
+                    on_before_capture(angle_id, angle_name, i, len(angles), target_d, target_l)
                 raw_d, raw_l = self._collect_raw_burst(hw)
                 d_res = process_distance_burst(
                     raw_d,
